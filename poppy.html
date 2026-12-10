@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>4. Blue Himalayan Poppy — Point-Lines</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#e3f1ff}
+  body{transition:background 0.25s ease}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #nav{
+    position:fixed;top:14px;left:14px;z-index:20;display:flex;flex-wrap:wrap;gap:5px;
+    max-width:calc(100vw - 130px);
+  }
+  #nav a{
+    text-decoration:none;font-size:11px;letter-spacing:0.02em;
+    padding:5px 10px;border-radius:999px;
+    background:rgba(10,18,28,0.72);color:#c2dbf2;
+    border:1px solid rgba(95,180,255,0.22);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    transition:background 0.2s,border-color 0.2s,color 0.2s;
+  }
+  #nav a:hover{background:rgba(18,38,64,0.85);border-color:rgba(95,180,255,0.52);color:#fff}
+  #nav a.active{background:rgba(42,148,255,0.34);border-color:#6ec0ff;color:#fff}
+  #ui-toggle{
+    position:fixed;top:14px;right:14px;z-index:20;
+    background:rgba(12,20,32,0.72);color:#e3f1ff;
+    border:1px solid rgba(95,180,255,0.28);border-radius:999px;
+    padding:6px 12px;font-size:12px;letter-spacing:0.03em;cursor:pointer;
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    transition:background 0.2s,border-color 0.2s;
+  }
+  #ui-toggle:hover{background:rgba(20,38,62,0.85);border-color:rgba(95,180,255,0.55)}
+  #panel{
+    position:fixed;top:52px;right:14px;z-index:20;width:236px;
+    background:rgba(10,16,26,0.80);
+    border:1px solid rgba(95,180,255,0.24);border-radius:12px;
+    padding:14px 14px 12px;box-sizing:border-box;
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    box-shadow:0 10px 30px rgba(0,0,0,0.45);
+    transition:opacity 0.2s,transform 0.2s;
+  }
+  #panel.hidden{opacity:0;pointer-events:none;transform:translateY(-6px)}
+  .row{margin-bottom:12px}
+  .row:last-child{margin-bottom:0}
+  .lbl{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:0.04em;text-transform:uppercase;color:#b2d4f5;margin-bottom:5px}
+  .val{font-variant-numeric:tabular-nums;color:#eef7ff}
+  input[type=range]{width:100%;margin:0;accent-color:#45a8ff;cursor:pointer;height:4px}
+  .presets{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .preset{
+    background:rgba(255,255,255,0.06);color:#c7def5;
+    border:1px solid rgba(95,180,255,0.2);border-radius:7px;
+    padding:5px 4px;font-size:11px;cursor:pointer;
+    transition:background 0.15s,border-color 0.15s,color 0.15s;
+  }
+  .preset:hover{background:rgba(69,168,255,0.18)}
+  .preset.active{background:rgba(69,168,255,0.34);border-color:#78c4ff;color:#fff}
+  .hint{font-size:10px;color:#84a3c2;text-align:center;margin-top:8px;letter-spacing:0.02em}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<nav id="nav">
+  <a href="lily.html">1. Lily</a>
+  <a href="violet.html">2. Violets</a>
+  <a href="peony.html">3. Peony</a>
+  <a class="active" href="poppy.html">4. Himalayan Poppy</a>
+  <a href="cherry-blossom.html">5. Cherry Blossom</a>
+  <a href="lotus.html">6. Lotus</a>
+  <a href="wisteria.html">7. Wisteria</a>
+</nav>
+<button id="ui-toggle" type="button">Settings</button>
+<div id="panel">
+  <div class="row">
+    <div class="lbl"><span>Shimmer</span><span class="val" id="v-shimmer">1.0x</span></div>
+    <input id="s-shimmer" type="range" min="0" max="3" step="0.05" value="1">
+  </div>
+  <div class="row">
+    <div class="lbl"><span>Sway Speed</span><span class="val" id="v-sway">1.0x</span></div>
+    <input id="s-sway" type="range" min="0" max="3" step="0.05" value="1">
+  </div>
+  <div class="row">
+    <div class="lbl"><span>Background Light</span></div>
+    <div class="presets">
+      <button class="preset" data-bg="black" type="button">Black</button>
+      <button class="preset active" data-bg="azure" type="button">Sky Blue</button>
+      <button class="preset" data-bg="cool" type="button">Cool White</button>
+    </div>
+  </div>
+  <div class="row">
+    <div class="lbl"><span>Light Intensity</span><span class="val" id="v-glow">34%</span></div>
+    <input id="s-glow" type="range" min="0" max="100" step="1" value="34">
+  </div>
+  <div class="hint">Move mouse / touch to rotate &middot; Space to pause</div>
+</div>
+<script>
+
+const TAU = Math.PI * 2;
+const cv = document.getElementById('gl');
+const gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true });
+
+let _s = 20260612;
+function rand() { _s = (_s * 1664525 + 1013904223) >>> 0; return _s / 4294967296; }
+const rnd = (a, b) => a + rand() * (b - a);
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const LIGHT = norm([-0.32, 0.62, 0.72]);
+
+const PTS = [], HAIR = [], CONN = [];
+const surfSamples = [];
+function put(arr, p, c, v, seed, flag) { arr.push(p[0], p[1], p[2], c[0], c[1], c[2], v[0], v[1], v[2], seed, flag); }
+
+function frame(center, axis) {
+  const Z = norm(axis);
+  let X = cross([0, 1, 0], Z); if (Math.hypot(...X) < 1e-3) X = [1, 0, 0]; X = norm(X);
+  const Y = cross(Z, X);
+  return {
+    pt: p => [center[0] + X[0] * p[0] + Y[0] * p[1] + Z[0] * p[2], center[1] + X[1] * p[0] + Y[1] * p[1] + Z[1] * p[2], center[2] + X[2] * p[0] + Y[2] * p[1] + Z[2] * p[2]],
+    dir: p => [X[0] * p[0] + Y[0] * p[1] + Z[0] * p[2], X[1] * p[0] + Y[1] * p[1] + Z[1] * p[2], X[2] * p[0] + Y[2] * p[1] + Z[2] * p[2]],
+  };
+}
+
+const C = {
+  deepCerulean: [0.06, 0.42, 0.90],
+  skyBlue:      [0.20, 0.64, 0.99],
+  paleAzure:    [0.54, 0.82, 1.00],
+  rimIce:       [0.84, 0.94, 1.00],
+  baseMauve:    [0.62, 0.40, 0.78],
+  stamenGold:   [0.98, 0.66, 0.08],
+  stamenAmber:  [0.88, 0.48, 0.04],
+  pistilLime:   [0.64, 0.80, 0.34],
+  leafD:        [0.14, 0.34, 0.11],
+  leafL:        [0.38, 0.62, 0.20],
+  fuzzAmber:    [0.84, 0.72, 0.44],
+};
+
+function poppySurface(o) {
+  const N = 100, R = new Float32Array(N + 1), Zt = new Float32Array(N + 1), PH = new Float32Array(N + 1);
+  let r = 0.025 * o.L, z = 0;
+  for (let i = 0; i <= N; i++) {
+    const u = i / N, ph = o.phi0 + o.a1 * u + o.a2 * u * u;
+    R[i] = r; Zt[i] = z; PH[i] = ph;
+    r += Math.sin(ph) * o.L / N; z += Math.cos(ph) * o.L / N;
+  }
+  const ca = Math.cos(o.az), sa = Math.sin(o.az);
+  const width = u => {
+    const uc = clamp(u, 0, 1);
+    if (o.shape === 'leaf') {
+      // Elongated wavy/serrated Meconopsis leaf
+      const lobe = 1 + 0.14 * Math.sin(uc * 22);
+      return o.W * Math.pow(Math.sin(Math.PI * Math.pow(uc, 0.72)), 0.75) * lobe;
+    }
+    // Very broad, rounded fan-saucer poppy petal
+    return o.W * Math.pow(Math.sin(Math.PI * Math.pow(uc, 0.48)), 0.42) * (0.45 + 0.65 * smooth(0.05, 0.68, uc));
+  };
+  function pos(u, v) {
+    const uc = clamp(u, 0, 1), f = uc * N, i = Math.min(N - 1, f | 0), t = f - i;
+    const rr = R[i] + (R[i + 1] - R[i]) * t, zz = Zt[i] + (Zt[i + 1] - Zt[i]) * t, ph = PH[i] + (PH[i + 1] - PH[i]) * t;
+    const w = width(uc);
+    const nr = -Math.cos(ph), nz = Math.sin(ph);
+    const tw = o.tw * uc, ct = Math.cos(tw), st = Math.sin(tw);
+    // Tissue-paper silk crinkling characteristic of poppy petals
+    const silkCrinkle = o.shape === 'leaf'
+      ? 0.08 * Math.sin(uc * 16 + v * 3) * v * v
+      : o.ruf * (
+          Math.sin(v * 14 + o.ph + uc * 4) * 0.45 * smooth(0.15, 0.85, uc) +
+          Math.sin(uc * 28 + v * 8 - o.ph) * 0.25 * smooth(0.25, 1.0, uc) +
+          Math.cos(v * 6 + o.ph * 1.7) * 0.55 * v * v * smooth(0.3, 1.0, uc)
+        );
+    const off = w * (-o.k * v * v + silkCrinkle - (o.shape === 'leaf' ? 0.12 * Math.exp(-(v * v) / 0.025) : 0));
+    const sv = v * w;
+    const sideAmt = sv * ct - off * st, nAmt = sv * st + off * ct;
+    const rad = rr + nr * nAmt, zloc = zz + nz * nAmt, tang = sideAmt + o.bend * uc * uc * o.L;
+    return [ca * rad - sa * tang, sa * rad + ca * tang, zloc];
+  }
+  function inner(u) { const i = Math.round(clamp(u, 0, 1) * N), ph = PH[i]; return [-Math.cos(ph) * ca, -Math.cos(ph) * sa, Math.sin(ph)]; }
+  return { pos, width, inner };
+}
+
+function addPoppyPetal(fr, o, mode, nPts, nHair) {
+  const S = poppySurface(o);
+  for (let i = 0; i < nPts; i++) {
+    const u = Math.pow(rand(), 0.78), v = rnd(-1, 1), av = Math.abs(v);
+    const P = S.pos(u, v), e = 0.005;
+    const Pu = S.pos(Math.min(1, u + e), v), Pv = S.pos(u, clamp(v + e, -1, 1));
+    let nl = norm(cross([Pu[0] - P[0], Pu[1] - P[1], Pu[2] - P[2]], [Pv[0] - P[0], Pv[1] - P[1], Pv[2] - P[2]]));
+    const ni = S.inner(u); if (nl[0] * ni[0] + nl[1] * ni[1] + nl[2] * ni[2] < 0) nl = [-nl[0], -nl[1], -nl[2]];
+    let n = fr.dir(nl);
+    const W = fr.pt(P);
+    if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
+
+    let c;
+    if (mode === 'leaf') {
+      c = mix3(C.leafD, C.leafL, 0.25 + 0.62 * rand() * smooth(0.0, 0.9, u));
+      if (av < 0.06) c = mix3(c, [0.55, 0.74, 0.34], 0.55);
+    } else {
+      // Luminous cerulean-azure silk with subtle radial pleats and rosy-mauve base flush
+      c = mix3(C.deepCerulean, C.skyBlue, smooth(0.12, 0.78, u) * 0.75 + smooth(0.4, 1.0, av) * 0.25);
+      const pleat = 0.5 + 0.5 * Math.sin(v * 24 + u * 3);
+      c = mix3(c, C.paleAzure, pleat * 0.22 * smooth(0.15, 0.9, u));
+      c = mix3(c, C.rimIce, Math.max(smooth(0.86, 1.0, u), smooth(0.88, 1.0, av)) * 0.48);
+      // Signature rosy-mauve base flush right around the receptacle
+      const baseFlush = (1 - smooth(0.03, 0.20, u)) * (1 - smooth(0.25, 0.75, av));
+      c = mix3(c, C.baseMauve, baseFlush * 0.72);
+    }
+
+    const diff = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+    let sh = (0.40 + 0.76 * diff) * (0.65 + 0.35 * smooth(0, 0.25, u)) * (0.86 + 0.26 * rand());
+    if (rand() < 0.04) sh *= 1.4;
+    c = [Math.min(1, c[0] * sh), Math.min(1, c[1] * sh), Math.min(1, c[2] * sh)];
+    put(PTS, W, c, [0, 0, 0], rand(), 0);
+    if (i % 16 === 0) surfSamples.push(W);
+  }
+
+  for (let i = 0; i < nHair; i++) {
+    const topEdge = mode !== 'leaf' && rand() < 0.65;
+    const u = topEdge ? rnd(0.92, 1.0) : 0.1 + 0.9 * rand();
+    const v = topEdge ? rnd(-0.96, 0.96) : (rand() < 0.5 ? -1 : 1);
+    const P = S.pos(u, v), Q = S.pos(Math.min(1, u + 0.03), clamp(v * 1.15, -1, 1));
+    let d = norm([Q[0] - P[0] + rnd(-.3, .3), Q[1] - P[1] + rnd(-.3, .3), Q[2] - P[2] + rnd(-.2, .4)]);
+    const len = o.L * rnd(0.02, 0.055) * (mode === 'leaf' ? 0.75 : 1);
+    const W = fr.pt(P), V = fr.dir(d).map(x => x * len);
+    const base = mode === 'leaf' ? C.fuzzAmber : [0.52, 0.80, 1.0];
+    const tip = mode === 'leaf' ? [0.95, 0.90, 0.72] : [0.90, 0.97, 1.0];
+    const seed = rand();
+    put(HAIR, W, base, V, seed, 0); put(HAIR, W, tip, V, seed, 1);
+  }
+}
+
+function addPoppyCenter(fr, L) {
+  // Pale lime-green ribbed central capsule / stigma
+  for (let i = 0; i < 950; i++) {
+    const s = rand(), th = rnd(0, TAU), rib = Math.cos(6 * th);
+    const rad = 0.085 * L * Math.sin(Math.PI * Math.pow(s, 0.68)) * (1 + 0.08 * rib);
+    const p = fr.pt([rad * Math.cos(th), rad * Math.sin(th), (0.02 + s * 0.22) * L]);
+    const c = mix3([0.38, 0.56, 0.18], C.pistilLime, smooth(0.2, 0.9, s));
+    put(PTS, p, c.map(x => x * rnd(0.8, 1.15)), [0, 0, 0], rand(), 0);
+  }
+  // Dense crown of golden-orange stamens surrounding the central capsule
+  const nFil = 54;
+  for (let i = 0; i < nFil; i++) {
+    const a = (i / nFil) * TAU + rnd(-0.08, 0.08);
+    const rBase = rnd(0.08, 0.13) * L, rSpread = rnd(0.16, 0.28) * L, h = rnd(0.16, 0.25) * L;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    // Filaments
+    for (let k = 0; k < 24; k++) {
+      const t = rand(), r = rBase + (rSpread - rBase) * Math.pow(t, 1.25), z = 0.03 * L + h * Math.sin(t * 1.35);
+      const p = fr.pt([ca * r + rnd(-.004, .004) * L, sa * r + rnd(-.004, .004) * L, z]);
+      const col = mix3([0.55, 0.45, 0.75], C.stamenGold, smooth(0.2, 0.85, t));
+      put(PTS, p, col, [0, 0, 0], rand(), 0);
+    }
+    // Plump golden-amber anthers
+    const tipR = rSpread, tipZ = 0.03 * L + h * Math.sin(1.35);
+    for (let k = 0; k < 34; k++) {
+      const jx = rnd(-0.018, 0.018) * L, jy = rnd(-0.018, 0.018) * L, jz = rnd(-0.022, 0.022) * L;
+      const p = fr.pt([ca * tipR + jx, sa * tipR + jy, tipZ + jz]);
+      const col = mix3(C.stamenAmber, C.stamenGold, rand());
+      put(PTS, p, col.map(x => Math.min(1, x * rnd(0.85, 1.2))), [0, 0, 0], rand(), 0);
+    }
+  }
+}
+
+function addPoppy(center, axis, L, opts = {}) {
+  const fr = frame(center, axis), base = rnd(0, TAU);
+  const nPetals = opts.petals || 4;
+  const cup = opts.cup || 0; // higher cup = slightly younger/cupped bloom
+  for (let i = 0; i < nPetals; i++) {
+    const innerLayer = i % 2 === 1;
+    const az = base + (i / nPetals) * TAU + rnd(-0.08, 0.08);
+    addPoppyPetal(fr, {
+      shape: 'poppy',
+      L: L * rnd(0.94, 1.06),
+      W: L * (nPetals === 4 ? rnd(0.62, 0.70) : rnd(0.54, 0.62)),
+      az,
+      phi0: (innerLayer ? 1.12 : 1.22) - cup * 0.25 + rnd(-0.06, 0.06),
+      a1: 0.22 - cup * 0.35 + rnd(-0.08, 0.08),
+      a2: -0.25 - cup * 0.20 + rnd(-0.08, 0.08),
+      tw: rnd(-0.18, 0.18), bend: rnd(-0.06, 0.06),
+      k: rnd(0.18, 0.28), ruf: rnd(0.11, 0.18), ph: rnd(0, TAU),
+    }, 'poppy', opts.pts || 6800, 220);
+  }
+  addPoppyCenter(fr, L);
+}
+
+function addFuzzyBud(center, axis, L, isPod) {
+  // Oval fuzzy nodding bud or upright bristly Meconopsis seed capsule
+  const fr = frame(center, axis);
+  for (let i = 0; i < 4200; i++) {
+    const s = rand(), th = rnd(0, TAU), rib = Math.cos(6 * th);
+    const rad = (isPod ? 0.20 : 0.25) * L * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.65)), 0.78) * (1 + 0.07 * rib);
+    const p = fr.pt([rad * Math.cos(th), rad * Math.sin(th), s * L]);
+    let n = fr.dir(norm([Math.cos(th), Math.sin(th), 0.2 - s * 0.4])); if (n[2] < 0) n = n.map(x => -x);
+    let c = isPod
+      ? mix3([0.28, 0.44, 0.16], [0.58, 0.66, 0.28], smooth(0.1, 0.9, s))
+      : mix3([0.22, 0.42, 0.15], [0.16, 0.54, 0.90], smooth(0.52, 0.88, s) * (Math.sin(th * 2) > 0.2 ? 0.85 : 0.15));
+    const sh = (0.34 + 0.76 * Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2])) * rnd(0.85, 1.15);
+    put(PTS, p, c.map(x => Math.min(1, x * sh)), [0, 0, 0], rand(), 0);
+    if (i % 20 === 0) surfSamples.push(p);
+    // Characteristic golden-tan fuzzy bristles on Meconopsis buds & pods
+    if (i % 10 === 0) {
+      const d = fr.dir(norm([Math.cos(th) + rnd(-.25, .25), Math.sin(th) + rnd(-.25, .25), rnd(0.1, 0.6)])).map(x => x * L * rnd(0.05, 0.11));
+      const seed = rand();
+      put(HAIR, p, C.fuzzAmber, d, seed, 0);
+      put(HAIR, p, [0.98, 0.93, 0.76], d, seed, 1);
+    }
+  }
+}
+
+function addFuzzyStem(a, ctrl, b, rad) {
+  for (let i = 0; i < 3200; i++) {
+    const t = rand(), m = 1 - t, th = rnd(0, TAU);
+    const c = [0, 1, 2].map(q => m * m * a[q] + 2 * m * t * ctrl[q] + t * t * b[q]);
+    const n = [Math.cos(th), 0, Math.sin(th)];
+    const p = [c[0] + n[0] * rad, c[1], c[2] + n[2] * rad];
+    const sh = (0.28 + 0.72 * Math.max(0, n[0] * LIGHT[0] + Math.abs(n[2]) * LIGHT[2])) * rnd(0.82, 1.15);
+    put(PTS, p, [0.22 * sh, 0.44 * sh, 0.15 * sh], [0, 0, 0], rand(), 0);
+    if (i % 45 === 0) surfSamples.push(p);
+    // Fine golden-silvery stem bristles
+    if (i % 14 === 0) {
+      const d = norm([n[0] + rnd(-.2, .2), rnd(-0.2, 0.4), n[2] + rnd(-.2, .2)]).map(x => x * rnd(0.025, 0.055));
+      const seed = rand();
+      put(HAIR, p, C.fuzzAmber, d, seed, 0);
+      put(HAIR, p, [0.95, 0.92, 0.78], d, seed, 1);
+    }
+  }
+}
+
+function addLeaf(origin, axis, az, L) {
+  const fr = frame(origin, axis);
+  addPoppyPetal(fr, {
+    shape: 'leaf', L, W: L * 0.22, az,
+    phi0: rnd(0.55, 0.95), a1: rnd(0.25, 0.55), a2: rnd(0.05, 0.30),
+    tw: rnd(-.28, .28), bend: rnd(-.08, .08), k: 0.36, ruf: 0.08, ph: rnd(0, TAU),
+  }, 'leaf', 4600, 110);
+}
+
+function buildScene() {
+  // Tall meadow stand of Blue Himalayan Poppies with gently nodding necks, bristly buds, and upright stems
+  const blooms = [
+    { c: [-0.24,  0.12,  0.34], a: [-0.10, -0.22, 0.97], L: 0.86, base: [-0.28, -2.4,  0.05], petals: 4, cup: 0.05, pts: 7500 },
+    { c: [-0.96,  0.46,  0.08], a: [-0.42,  0.08, 0.90], L: 0.82, base: [-0.88, -2.4, -0.08], petals: 4, cup: 0.0,  pts: 6800 },
+    { c: [ 0.42,  0.88,  0.06], a: [ 0.24, -0.14, 0.96], L: 0.78, base: [ 0.36, -2.4, -0.10], petals: 5, cup: 0.15, pts: 6000 },
+    { c: [ 1.02,  0.24, -0.06], a: [ 0.48,  0.05, 0.88], L: 0.74, base: [ 0.92, -2.4, -0.16], petals: 4, cup: 0.10, pts: 6200 },
+    { c: [-0.72, -0.78,  0.22], a: [-0.30,  0.18, 0.94], L: 0.72, base: [-0.62, -2.4,  0.08], petals: 4, cup: 0.22, pts: 5800 },
+    { c: [ 0.54, -0.62,  0.16], a: [ 0.35, -0.25, 0.90], L: 0.70, base: [ 0.48, -2.4,  0.04], petals: 4, cup: 0.35, pts: 5600 },
+  ];
+
+  for (const b of blooms) {
+    const ax = norm(b.a);
+    // Shepherd's-crook nodding top of stem meeting upright stalk
+    const neck = [b.c[0] - ax[0] * 0.28, b.c[1] + 0.18, b.c[2] - ax[2] * 0.32];
+    addFuzzyStem(b.c, neck, b.base, 0.021);
+    addPoppy(b.c, b.a, b.L, b);
+  }
+
+  const extras = [
+    { c: [-0.52,  1.22, -0.12], a: [-0.18, -0.55, 0.81], L: 0.44, base: [-0.46, -2.4, -0.18], pod: false },
+    { c: [ 0.86,  1.15, -0.20], a: [ 0.22, -0.45, 0.86], L: 0.40, base: [ 0.76, -2.4, -0.22], pod: false },
+    { c: [-1.18,  1.28, -0.15], a: [-0.06,  0.98, 0.18], L: 0.48, base: [-1.08, -2.4, -0.18], pod: true },
+    { c: [ 1.12, -0.92,  0.08], a: [ 0.05,  0.98, 0.16], L: 0.46, base: [ 1.06, -2.4,  0.02], pod: true },
+  ];
+  for (const ex of extras) {
+    const ctrl = [ex.c[0] * 0.95, ex.c[1] + (ex.pod ? -0.5 : 0.22), ex.c[2] - 0.12];
+    addFuzzyStem(ex.c, ctrl, ex.base, 0.018);
+    addFuzzyBud(ex.c, ex.a, ex.L, ex.pod);
+  }
+
+  // Upright clasping & basal green Meconopsis leaves
+  addLeaf([-0.85, -1.75,  0.08], [-0.25, 0.92, 0.30], 2.4, 1.05);
+  addLeaf([-0.32, -1.85,  0.14], [-0.10, 0.90, 0.42], 1.2, 1.10);
+  addLeaf([ 0.18, -1.70,  0.06], [ 0.18, 0.92, 0.34], 0.4, 1.08);
+  addLeaf([ 0.72, -1.80,  0.02], [ 0.30, 0.90, 0.32], -0.5, 1.04);
+  addLeaf([ 0.34, -0.95, -0.05], [ 0.22, 0.92, 0.32], 0.8, 0.82);
+  addLeaf([-0.48, -1.15, -0.06], [-0.28, 0.90, 0.33], 2.7, 0.84);
+  addLeaf([ 0.94, -1.25, -0.10], [ 0.35, 0.88, 0.32], -0.2, 0.78);
+
+  const bins = new Map(), bh = 0.024;
+  surfSamples.forEach((p, i) => { const k = Math.floor(p[1] / bh); if (!bins.has(k)) bins.set(k, []); bins.get(k).push(i); });
+  let made = 0, guard = 0;
+  while (made < 5200 && guard++ < 180000) {
+    const a = surfSamples[rand() * surfSamples.length | 0];
+    const row = bins.get(Math.floor(a[1] / bh) + (rand() * 3 | 0) - 1); if (!row) continue;
+    const b = surfSamples[row[rand() * row.length | 0]], dx = Math.abs(a[0] - b[0]);
+    if (dx < 0.22 || dx > 1.35) continue;
+    const z = Math.min(a[2], b[2]) - rnd(0.20, 0.50), g = rnd(0.28, 0.84);
+    const col = [g * 0.75, g * 0.90, g];
+    put(CONN, [a[0], a[1], z], col, [0, 0, 0], rand(), 0);
+    put(CONN, [b[0], b[1], z], col, [0, 0, 0], rand(), 0);
+    made++;
+  }
+}
+buildScene();
+
+const VS = `
+attribute vec3 aPos, aCol, aVec; attribute vec2 aSF;
+uniform mat3 uR; uniform float uT, uF, uAsp, uPs, uAlpha, uBias, uHair, uShimmer;
+varying vec4 vC;
+vec3 flow(vec3 p, float t){
+  return vec3(
+    sin(p.y*1.9 + t*0.55) + 0.6*sin(p.z*3.1 + p.x*1.3 + t*0.37),
+    sin(p.x*2.2 + t*0.47 + 1.7) + 0.6*sin(p.z*2.7 - t*0.41 + p.y*0.9),
+    sin(p.x*2.9 + p.y*1.1 + t*0.43) + 0.6*sin(p.y*2.5 - t*0.52));
+}
+void main(){
+  float s = aSF.x, tip = aSF.y;
+  vec3 p = aPos;
+  p += 0.044 * flow(p, uT);
+  p += 0.011 * flow(p*3.7 + 4.0, uT*1.9);
+  p += 0.0036 * uShimmer * vec3(sin(uT*2.5 + s*90.0), cos(uT*3.1 + s*70.0), sin(uT*1.9 + s*50.0));
+  vec3 hv = aVec * uHair * (0.75 + 0.45*sin(uT*1.4 + s*40.0));
+  hv += length(aVec) * 0.35 * vec3(sin(uT*2.1 + s*61.0), cos(uT*1.7 + s*47.0), sin(uT*1.3 + s*29.0));
+  p += tip * hv;
+  vec3 q = uR * p;
+  float w = 6.0 - q.z;
+  gl_Position = vec4(q.x*uF/uAsp, (q.y + 0.16)*uF, (-q.z*0.15 - uBias)*w, w);
+  gl_PointSize = uPs * 6.0 / w;
+  float glint = 1.0 + 0.13 * uShimmer * sin(uT*3.1 + s*120.0);
+  vC = vec4(min(vec3(1.0), aCol * glint), uAlpha * (1.0 - 0.45*tip));
+}`;
+const FS = `precision mediump float; varying vec4 vC; void main(){ gl_FragColor = vC; }`;
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog); gl.useProgram(prog);
+const loc = {}; for (const n of ['aPos', 'aCol', 'aVec', 'aSF']) loc[n] = gl.getAttribLocation(prog, n);
+const U = {}; for (const n of ['uR', 'uT', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair', 'uShimmer']) U[n] = gl.getUniformLocation(prog, n);
+
+function buf(arr) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return { b, n: arr.length / 11 }; }
+const B = { pts: buf(PTS), hair: buf(HAIR), conn: buf(CONN) };
+function bind(o) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, o.b); const S = 44;
+  gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, S, 0);
+  gl.enableVertexAttribArray(loc.aCol); gl.vertexAttribPointer(loc.aCol, 3, gl.FLOAT, false, S, 12);
+  gl.enableVertexAttribArray(loc.aVec); gl.vertexAttribPointer(loc.aVec, 3, gl.FLOAT, false, S, 24);
+  gl.enableVertexAttribArray(loc.aSF); gl.vertexAttribPointer(loc.aSF, 2, gl.FLOAT, false, S, 36);
+}
+
+const cfg = { shimmer: 1.0, sway: 1.0, bgMode: 'azure', glow: 0.34 };
+const panel = document.getElementById('panel');
+document.getElementById('ui-toggle').addEventListener('click', () => panel.classList.toggle('hidden'));
+const sShimmer = document.getElementById('s-shimmer'), vShimmer = document.getElementById('v-shimmer');
+const sSway = document.getElementById('s-sway'), vSway = document.getElementById('v-sway');
+const sGlow = document.getElementById('s-glow'), vGlow = document.getElementById('v-glow');
+const presetBtns = document.querySelectorAll('.preset');
+
+function updateBackground() {
+  if (cfg.bgMode === 'black' || cfg.glow <= 0.001) { document.body.style.background = '#000'; return; }
+  const a1 = (cfg.glow * 0.34).toFixed(3), a2 = (cfg.glow * 0.14).toFixed(3);
+  if (cfg.bgMode === 'azure') {
+    document.body.style.background = `radial-gradient(circle at 50% 45%, rgba(56,158,255,${a1}) 0%, rgba(16,52,108,${a2}) 46%, #000 84%)`;
+  } else {
+    document.body.style.background = `radial-gradient(circle at 50% 45%, rgba(212,226,255,${a1}) 0%, rgba(72,88,124,${a2}) 46%, #000 84%)`;
+  }
+}
+updateBackground();
+sShimmer.addEventListener('input', () => { cfg.shimmer = parseFloat(sShimmer.value); vShimmer.textContent = cfg.shimmer.toFixed(2).replace(/\.00$/, '.0') + 'x'; });
+sSway.addEventListener('input', () => { cfg.sway = parseFloat(sSway.value); vSway.textContent = cfg.sway.toFixed(2).replace(/\.00$/, '.0') + 'x'; });
+sGlow.addEventListener('input', () => { cfg.glow = parseInt(sGlow.value, 10) / 100; vGlow.textContent = sGlow.value + '%'; updateBackground(); });
+presetBtns.forEach(btn => btn.addEventListener('click', () => {
+  presetBtns.forEach(b => b.classList.remove('active')); btn.classList.add('active');
+  cfg.bgMode = btn.dataset.bg; updateBackground();
+}));
+
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR;
+  gl.viewport(0, 0, cv.width, cv.height);
+}
+addEventListener('resize', resize); resize();
+
+const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+addEventListener('pointermove', e => {
+  if (e.target.closest('#panel') || e.target.closest('#ui-toggle') || e.target.closest('#nav')) return;
+  mouse.tx = e.clientX / W * 2 - 1; mouse.ty = e.clientY / H * 2 - 1;
+});
+let paused = false, t = 0, last = performance.now();
+addEventListener('keydown', e => { if (e.key === ' ') { paused = !paused; e.preventDefault(); } });
+
+function frameLoop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!paused) t += dt * cfg.sway;
+  mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
+  const ay = Math.sin(t * 0.23) * 0.10 + mouse.x * 0.28, ax = Math.sin(t * 0.17 + 1) * 0.04 + mouse.y * 0.16;
+  const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
+  const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
+  const asp = cv.width / cv.height;
+  gl.depthMask(true);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  gl.uniformMatrix3fv(U.uR, false, R);
+  gl.uniform1f(U.uT, t); gl.uniform1f(U.uAsp, asp);
+  gl.uniform1f(U.uF, Math.min(6 / 2.0, 6 * asp / 1.8));
+  gl.uniform1f(U.uPs, Math.max(1.6, Math.min(cv.height, cv.width * 1.2) / 900 * 2.5));
+  gl.uniform1f(U.uHair, 1.0 + 0.45 * Math.sin(t * 0.55));
+  gl.uniform1f(U.uShimmer, cfg.shimmer);
+
+  gl.disable(gl.BLEND); gl.depthMask(true);
+  gl.uniform1f(U.uAlpha, 1); gl.uniform1f(U.uBias, 0);
+  bind(B.pts); gl.drawArrays(gl.POINTS, 0, B.pts.n);
+
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  gl.uniform1f(U.uAlpha, 0.18);
+  bind(B.conn); gl.drawArrays(gl.LINES, 0, B.conn.n);
+  gl.uniform1f(U.uAlpha, 0.68); gl.uniform1f(U.uBias, 0.004);
+  bind(B.hair); gl.drawArrays(gl.LINES, 0, B.hair.n);
+  requestAnimationFrame(frameLoop);
+}
+requestAnimationFrame(frameLoop);
+</script>
+</body>
+</html>

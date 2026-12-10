@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>5. Japanese Cherry Blossom — Point-Lines</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#fcebf1}
+  body{transition:background 0.25s ease}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #nav{
+    position:fixed;top:14px;left:14px;z-index:20;display:flex;flex-wrap:wrap;gap:5px;
+    max-width:calc(100vw - 130px);
+  }
+  #nav a{
+    text-decoration:none;font-size:11px;letter-spacing:0.02em;
+    padding:5px 10px;border-radius:999px;
+    background:rgba(22,13,18,0.72);color:#ebd0da;
+    border:1px solid rgba(255,165,198,0.22);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    transition:background 0.2s,border-color 0.2s,color 0.2s;
+  }
+  #nav a:hover{background:rgba(52,24,38,0.85);border-color:rgba(255,165,198,0.52);color:#fff}
+  #nav a.active{background:rgba(242,118,168,0.34);border-color:#ffa8cb;color:#fff}
+  #ui-toggle{
+    position:fixed;top:14px;right:14px;z-index:20;
+    background:rgba(24,14,19,0.72);color:#fcebf1;
+    border:1px solid rgba(255,165,198,0.28);border-radius:999px;
+    padding:6px 12px;font-size:12px;letter-spacing:0.03em;cursor:pointer;
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    transition:background 0.2s,border-color 0.2s;
+  }
+  #ui-toggle:hover{background:rgba(48,22,34,0.85);border-color:rgba(255,165,198,0.55)}
+  #panel{
+    position:fixed;top:52px;right:14px;z-index:20;width:236px;
+    background:rgba(20,12,17,0.80);
+    border:1px solid rgba(255,165,198,0.24);border-radius:12px;
+    padding:14px 14px 12px;box-sizing:border-box;
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    box-shadow:0 10px 30px rgba(0,0,0,0.45);
+    transition:opacity 0.2s,transform 0.2s;
+  }
+  #panel.hidden{opacity:0;pointer-events:none;transform:translateY(-6px)}
+  .row{margin-bottom:12px}
+  .row:last-child{margin-bottom:0}
+  .lbl{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:0.04em;text-transform:uppercase;color:#ebc6d5;margin-bottom:5px}
+  .val{font-variant-numeric:tabular-nums;color:#fff4f8}
+  input[type=range]{width:100%;margin:0;accent-color:#f68ab6;cursor:pointer;height:4px}
+  .presets{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .preset{
+    background:rgba(255,255,255,0.06);color:#edd4de;
+    border:1px solid rgba(255,165,198,0.2);border-radius:7px;
+    padding:5px 4px;font-size:11px;cursor:pointer;
+    transition:background 0.15s,border-color 0.15s,color 0.15s;
+  }
+  .preset:hover{background:rgba(246,138,182,0.18)}
+  .preset.active{background:rgba(246,138,182,0.34);border-color:#ffb0d0;color:#fff}
+  .hint{font-size:10px;color:#b594a2;text-align:center;margin-top:8px;letter-spacing:0.02em}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<nav id="nav">
+  <a href="lily.html">1. Lily</a>
+  <a href="violet.html">2. Violets</a>
+  <a href="peony.html">3. Peony</a>
+  <a href="poppy.html">4. Himalayan Poppy</a>
+  <a class="active" href="cherry-blossom.html">5. Cherry Blossom</a>
+  <a href="lotus.html">6. Lotus</a>
+  <a href="wisteria.html">7. Wisteria</a>
+</nav>
+<button id="ui-toggle" type="button">Settings</button>
+<div id="panel">
+  <div class="row">
+    <div class="lbl"><span>Shimmer</span><span class="val" id="v-shimmer">1.0x</span></div>
+    <input id="s-shimmer" type="range" min="0" max="3" step="0.05" value="1">
+  </div>
+  <div class="row">
+    <div class="lbl"><span>Sway Speed</span><span class="val" id="v-sway">1.0x</span></div>
+    <input id="s-sway" type="range" min="0" max="3" step="0.05" value="1">
+  </div>
+  <div class="row">
+    <div class="lbl"><span>Background Light</span></div>
+    <div class="presets">
+      <button class="preset" data-bg="black" type="button">Black</button>
+      <button class="preset active" data-bg="sakura" type="button">Sakura Mist</button>
+      <button class="preset" data-bg="cool" type="button">Cool White</button>
+    </div>
+  </div>
+  <div class="row">
+    <div class="lbl"><span>Light Intensity</span><span class="val" id="v-glow">38%</span></div>
+    <input id="s-glow" type="range" min="0" max="100" step="1" value="38">
+  </div>
+  <div class="hint">Move mouse / touch to rotate &middot; Space to pause</div>
+</div>
+<script>
+
+const TAU = Math.PI * 2;
+const cv = document.getElementById('gl');
+const gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true });
+
+let _s = 20260403;
+function rand() { _s = (_s * 1664525 + 1013904223) >>> 0; return _s / 4294967296; }
+const rnd = (a, b) => a + rand() * (b - a);
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const LIGHT = norm([-0.25, 0.65, 0.72]);
+
+const PTS = [], HAIR = [], CONN = [];
+const surfSamples = [];
+function put(arr, p, c, v, seed, flag) { arr.push(p[0], p[1], p[2], c[0], c[1], c[2], v[0], v[1], v[2], seed, flag); }
+
+function frame(center, axis) {
+  const Z = norm(axis);
+  let X = cross([0, 1, 0], Z); if (Math.hypot(...X) < 1e-3) X = [1, 0, 0]; X = norm(X);
+  const Y = cross(Z, X);
+  return {
+    pt: p => [center[0] + X[0] * p[0] + Y[0] * p[1] + Z[0] * p[2], center[1] + X[1] * p[0] + Y[1] * p[1] + Z[1] * p[2], center[2] + X[2] * p[0] + Y[2] * p[1] + Z[2] * p[2]],
+    dir: p => [X[0] * p[0] + Y[0] * p[1] + Z[0] * p[2], X[1] * p[0] + Y[1] * p[1] + Z[1] * p[2], X[2] * p[0] + Y[2] * p[1] + Z[2] * p[2]],
+  };
+}
+
+const C = {
+  barkDark:    [0.14, 0.10, 0.11],
+  barkLight:   [0.30, 0.22, 0.22],
+  sakuraDeep:  [0.88, 0.22, 0.48],
+  sakuraMid:   [0.97, 0.52, 0.71],
+  sakuraPale:  [0.99, 0.80, 0.88],
+  sakuraWhite: [1.00, 0.94, 0.97],
+  budRose:     [0.92, 0.30, 0.56],
+  mossD:       [0.11, 0.16, 0.08],
+  mossL:       [0.24, 0.30, 0.14],
+};
+
+function addBranch(a, ctrl, b, r0, r1, nPts) {
+  for (let i = 0; i < nPts; i++) {
+    const t = rand(), m = 1 - t, th = rnd(0, TAU);
+    const c = [0, 1, 2].map(q => m * m * a[q] + 2 * m * t * ctrl[q] + t * t * b[q]);
+    const tg = norm([0, 1, 2].map(q => 2 * m * (ctrl[q] - a[q]) + 2 * t * (b[q] - ctrl[q])));
+    let u = cross([0, 0, 1], tg); if (Math.hypot(...u) < 1e-3) u = [1, 0, 0]; u = norm(u);
+    const v = cross(tg, u);
+    const rad = (r0 + (r1 - r0) * t) * (1 + 0.12 * Math.sin(t * 14 + th * 3));
+    const n = [u[0] * Math.cos(th) + v[0] * Math.sin(th), u[1] * Math.cos(th) + v[1] * Math.sin(th), u[2] * Math.cos(th) + v[2] * Math.sin(th)];
+    const p = [c[0] + n[0] * rad, c[1] + n[1] * rad, c[2] + n[2] * rad];
+    const diff = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+    const barkTex = 0.5 + 0.5 * Math.sin(t * 40 + th * 5);
+    const col = mix3(C.barkDark, C.barkLight, barkTex * 0.65);
+    const sh = (0.35 + 0.75 * diff) * rnd(0.82, 1.16);
+    put(PTS, p, col.map(x => x * sh), [0, 0, 0], rand(), 0);
+    if (i % 55 === 0) surfSamples.push(p);
+  }
+}
+
+// Procedural 5-petal notched Sakura blossom
+function addSakuraBlossom(center, axis, L, ptsPerPetal, addStamenHairs) {
+  const fr = frame(center, axis), baseAz = rnd(0, TAU);
+  for (let p = 0; p < 5; p++) {
+    const az = baseAz + (p / 5) * TAU + rnd(-0.07, 0.07);
+    const ca = Math.cos(az), sa = Math.sin(az);
+    const open = rnd(1.05, 1.32);
+    for (let i = 0; i < ptsPerPetal; i++) {
+      const uRaw = Math.pow(rand(), 0.72), v = rnd(-1, 1), av = Math.abs(v);
+      // Iconic sakura V-notch cleft at petal tip (v near 0)
+      const notch = 1.0 - 0.17 * Math.exp(-(v * v) / 0.032);
+      const u = uRaw * notch;
+      const w = 0.54 * L * Math.pow(Math.sin(Math.PI * Math.pow(clamp(uRaw, 0, 1), 0.56)), 0.58);
+      const ph = open + 0.22 * uRaw;
+      const r = (0.04 + u * Math.sin(ph)) * L;
+      const z = (u * Math.cos(ph) - 0.14 * v * v * (w / L)) * L;
+      const tang = v * w;
+      const P = [ca * r - sa * tang, sa * r + ca * tang, z];
+      const W = fr.pt(P);
+
+      // Deep rose-crimson star throat fading to soft sakura blush and crisp white-pink notched tips
+      let c = mix3(C.sakuraMid, C.sakuraPale, smooth(0.18, 0.72, uRaw));
+      c = mix3(c, C.sakuraWhite, smooth(0.75, 1.0, uRaw) * 0.72);
+      const starThroat = (1 - smooth(0.05, 0.34, uRaw)) * (1 - smooth(0.15, 0.65, av));
+      c = mix3(c, C.sakuraDeep, starThroat * 0.88);
+
+      const sh = rnd(0.76, 1.18);
+      put(PTS, W, c.map(x => Math.min(1, x * sh)), [0, 0, 0], rand(), 0);
+      if (i === 0 && rand() < 0.35) surfSamples.push(W);
+    }
+  }
+  // Delicate radiating sakura stamens
+  const nStam = addStamenHairs ? 8 : 3;
+  for (let s = 0; s < nStam; s++) {
+    const a = rnd(0, TAU), sp = rnd(0.25, 0.55);
+    const d = fr.dir(norm([Math.cos(a) * sp, Math.sin(a) * sp, 0.85])).map(x => x * L * rnd(0.32, 0.50));
+    const seed = rand(), orig = fr.pt([0, 0, 0.02 * L]);
+    put(HAIR, orig, C.sakuraDeep, d, seed, 0);
+    put(HAIR, orig, [1.0, 0.90, 0.65], d, seed, 1);
+  }
+}
+
+function addSakuraBud(center, L) {
+  for (let i = 0; i < 28; i++) {
+    const th = rnd(0, TAU), ph = rnd(0, Math.PI);
+    const r = L * 0.35;
+    const p = [center[0] + r * Math.sin(ph) * Math.cos(th), center[1] + r * Math.cos(ph) * 1.25, center[2] + r * Math.sin(ph) * Math.sin(th)];
+    const c = mix3(C.sakuraDeep, C.budRose, rand());
+    put(PTS, p, c.map(x => Math.min(1, x * rnd(0.8, 1.15))), [0, 0, 0], rand(), 0);
+  }
+}
+
+function addFallenPetal(pos, tiltAxis, L) {
+  const fr = frame(pos, tiltAxis);
+  const ca = 1, sa = 0;
+  for (let i = 0; i < 18; i++) {
+    const uRaw = rand(), v = rnd(-1, 1);
+    const notch = 1.0 - 0.16 * Math.exp(-(v * v) / 0.035);
+    const u = uRaw * notch;
+    const w = 0.50 * L * Math.sin(Math.PI * Math.pow(uRaw, 0.6));
+    const P = [ca * u * L - sa * v * w, sa * u * L + ca * v * w, 0.12 * L * v * v];
+    const c = mix3(C.sakuraMid, C.sakuraWhite, smooth(0.15, 0.85, uRaw));
+    put(PTS, fr.pt(P), c.map(x => Math.min(1, x * rnd(0.75, 1.12))), [0, 0, 0], rand(), 0);
+  }
+}
+
+function buildScene() {
+  const groundY = (x, z) => -1.52 - 0.14 * (x * x * 0.55 + z * z * 0.65);
+
+  // 1. Gnarled Weeping Cherry Tree Trunk
+  const trunkBase = [-0.22, groundY(-0.22, -0.15), -0.15];
+  const trunkMid  = [-0.26, -0.45, -0.12];
+  const trunkTop  = [-0.18,  0.62, -0.08];
+  addBranch(trunkBase, trunkMid, trunkTop, 0.155, 0.105, 8500);
+  // Root flare
+  addBranch([-0.42, groundY(-0.42, -0.05) - 0.04, -0.05], [-0.30, -1.25, -0.10], [-0.24, -0.85, -0.12], 0.085, 0.05, 1600);
+  addBranch([-0.02, groundY(-0.02, -0.18) - 0.04, -0.18], [-0.14, -1.22, -0.15], [-0.20, -0.85, -0.13], 0.080, 0.05, 1600);
+
+  // 2. Arching Canopy Boughs & Cascading Weeping Sakura Curtains (Shidarezakura)
+  const boughs = [
+    { ctrl: [-0.85, 1.38,  0.15], end: [-1.58, 1.05,  0.32], r: 0.065 },
+    { ctrl: [-0.62, 1.55, -0.25], end: [-1.32, 1.25, -0.48], r: 0.060 },
+    { ctrl: [ 0.42, 1.58,  0.22], end: [ 1.28, 1.18,  0.42], r: 0.068 },
+    { ctrl: [ 0.72, 1.42, -0.18], end: [ 1.66, 0.98, -0.25], r: 0.062 },
+    { ctrl: [ 0.08, 1.68,  0.48], end: [ 0.45, 1.32,  0.88], r: 0.055 },
+    { ctrl: [-0.35, 1.62,  0.52], end: [-0.88, 1.22,  0.86], r: 0.054 },
+    { ctrl: [ 0.15, 1.52, -0.52], end: [ 0.58, 1.15, -0.92], r: 0.052 },
+    { ctrl: [-0.10, 1.72,  0.05], end: [ 0.05, 1.55,  0.18], r: 0.050 },
+  ];
+
+  const strandAnchors = [];
+  for (const bg of boughs) {
+    addBranch(trunkTop, bg.ctrl, bg.end, 0.078, 0.026, 2800);
+    // Sub-branches arching off each main bough
+    for (let s = 0; s < 9; s++) {
+      const t = 0.22 + 0.78 * (s / 8), m = 1 - t;
+      const p = [0, 1, 2].map(q => m * m * trunkTop[q] + 2 * m * t * bg.ctrl[q] + t * t * bg.end[q]);
+      const spreadX = p[0] + rnd(-0.36, 0.36), spreadZ = p[2] + rnd(-0.36, 0.36);
+      const archTop = [spreadX, p[1] + rnd(0.05, 0.32), spreadZ];
+      addBranch(p, [(p[0] + spreadX) * 0.5, p[1] + 0.18, (p[2] + spreadZ) * 0.5], archTop, 0.024, 0.010, 420);
+      strandAnchors.push(archTop);
+    }
+  }
+
+  // Extra foreground & mid-canopy weeping strands for lush curtain depth
+  for (let e = 0; e < 18; e++) {
+    const a = rnd(0, TAU), rad = rnd(0.35, 1.75);
+    strandAnchors.push([Math.cos(a) * rad, rnd(1.05, 1.68), Math.sin(a) * rad * 0.85]);
+  }
+
+  // Hang pendulous blossom-laden weeping strands down from the canopy
+  for (const anc of strandAnchors) {
+    const dropLen = rnd(1.35, 2.55);
+    const botY = Math.max(groundY(anc[0], anc[2]) + 0.18, anc[1] - dropLen);
+    const driftX = anc[0] + rnd(-0.14, 0.14) + anc[0] * 0.08;
+    const driftZ = anc[2] + rnd(-0.14, 0.14) + anc[2] * 0.06;
+    const mid = [(anc[0] + driftX) * 0.5 + rnd(-0.06, 0.06), (anc[1] + botY) * 0.5, (anc[2] + driftZ) * 0.5];
+    const bot = [driftX, botY, driftZ];
+
+    // Fine weeping twig
+    addBranch(anc, mid, bot, 0.008, 0.003, 160);
+
+    // Detail scales naturally with depth (closer foreground curtains get larger, ultra-detailed blossoms)
+    const fore = smooth(-0.7, 0.85, anc[2]);
+    const nClusters = (10 + fore * 6) | 0;
+    for (let k = 0; k < nClusters; k++) {
+      const t = 0.05 + 0.93 * (k / Math.max(1, nClusters - 1)) + rnd(-0.03, 0.03);
+      const tc = clamp(t, 0, 1), m = 1 - tc;
+      const cPos = [0, 1, 2].map(q => m * m * anc[q] + 2 * m * tc * mid[q] + tc * tc * bot[q]);
+      // Blossom cluster around the weeping node (1-2 blooms + tiny rose bud)
+      const bloomsHere = rand() < (0.45 + 0.35 * (1 - tc)) ? 2 : 1;
+      for (let b = 0; b < bloomsHere; b++) {
+        const off = [rnd(-0.045, 0.045), rnd(-0.035, 0.035), rnd(-0.045, 0.045)];
+        const bPos = [cPos[0] + off[0], cPos[1] + off[1], cPos[2] + off[2]];
+        const bAxis = norm([off[0] * 6 + rnd(-0.5, 0.5), rnd(-0.45, 0.25), 0.55 + off[2] * 5]);
+        const bSize = rnd(0.085, 0.135) * (0.85 + 0.30 * fore) * (1.05 - 0.22 * tc);
+        const ptsPerP = (18 + 26 * fore) | 0;
+        addSakuraBlossom(bPos, bAxis, bSize, ptsPerP, fore > 0.45 && b === 0);
+      }
+      if (tc > 0.65 && rand() < 0.65) {
+        addSakuraBud([cPos[0] + rnd(-.03, .03), cPos[1] - 0.03, cPos[2] + rnd(-.03, .03)], 0.075);
+      }
+    }
+  }
+
+  // 3. Mossy Hill Mound Blanketed with Fallen Sakura Petals (matching photo foreground)
+  for (let i = 0; i < 22000; i++) {
+    const a = rnd(0, TAU), r = Math.pow(rand(), 0.58) * 2.35;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.85 - 0.05;
+    const y = groundY(x, z) + rnd(-0.02, 0.025);
+    const isPetal = rand() < (0.62 - 0.18 * smooth(0.6, 2.2, r));
+    let c;
+    if (isPetal) {
+      c = mix3(C.sakuraMid, C.sakuraWhite, rnd(0.25, 0.95));
+    } else {
+      c = mix3(C.mossD, C.mossL, rand());
+    }
+    const sh = (0.45 + 0.55 * smooth(-1.2, 0.9, z)) * rnd(0.75, 1.15);
+    put(PTS, [x, y, z], c.map(v => Math.min(1, v * sh)), [0, 0, 0], rand(), 0);
+  }
+  for (let i = 0; i < 240; i++) {
+    const a = rnd(0, TAU), r = Math.pow(rand(), 0.65) * 1.95;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.8 + 0.1;
+    addFallenPetal([x, groundY(x, z) + 0.018, z], [rnd(-.3, .3), 1, rnd(-.3, .3)], rnd(0.055, 0.085));
+  }
+
+  // 4. Drifting Mid-Air Sakura Petals (Sakura Fubuki)
+  for (let i = 0; i < 95; i++) {
+    const pos = [rnd(-1.75, 1.75), rnd(-1.35, 1.15), rnd(-0.9, 1.05)];
+    addFallenPetal(pos, [rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)], rnd(0.06, 0.095));
+  }
+
+  // Subtle gossamer connecting threads across the weeping canopy
+  const bins = new Map(), bh = 0.03;
+  surfSamples.forEach((p, i) => { const k = Math.floor(p[1] / bh); if (!bins.has(k)) bins.set(k, []); bins.get(k).push(i); });
+  let made = 0, guard = 0;
+  while (made < 4400 && guard++ < 160000) {
+    const a = surfSamples[rand() * surfSamples.length | 0];
+    const row = bins.get(Math.floor(a[1] / bh) + (rand() * 3 | 0) - 1); if (!row) continue;
+    const b = surfSamples[row[rand() * row.length | 0]], dx = Math.abs(a[0] - b[0]);
+    if (dx < 0.20 || dx > 1.15) continue;
+    const z = Math.min(a[2], b[2]) - rnd(0.18, 0.45), g = rnd(0.28, 0.82);
+    const col = [g, g * 0.84, g * 0.90];
+    put(CONN, [a[0], a[1], z], col, [0, 0, 0], rand(), 0);
+    put(CONN, [b[0], b[1], z], col, [0, 0, 0], rand(), 0);
+    made++;
+  }
+}
+buildScene();
+
+const VS = `
+attribute vec3 aPos, aCol, aVec; attribute vec2 aSF;
+uniform mat3 uR; uniform float uT, uF, uAsp, uPs, uAlpha, uBias, uHair, uShimmer;
+varying vec4 vC;
+vec3 flow(vec3 p, float t){
+  return vec3(
+    sin(p.y*1.9 + t*0.62) + 0.6*sin(p.z*3.0 + p.x*1.3 + t*0.42),
+    sin(p.x*2.1 + t*0.45 + 1.7) + 0.5*sin(p.z*2.6 - t*0.38 + p.y*0.9),
+    sin(p.x*2.7 + p.y*1.1 + t*0.48) + 0.6*sin(p.y*2.4 - t*0.52));
+}
+void main(){
+  float s = aSF.x, tip = aSF.y;
+  vec3 p = aPos;
+  // Anchor the central trunk & ground mound while letting weeping blossom curtains billow gently
+  float groundMask = smoothstep(-1.42, -0.85, p.y);
+  float trunkDist = length(p.xz - vec2(-0.22, -0.12));
+  float canopyFlex = groundMask * clamp(smoothstep(0.18, 0.75, trunkDist) + smoothstep(0.35, 1.35, p.y), 0.08, 1.15);
+  p += 0.052 * canopyFlex * flow(p, uT);
+  p += 0.012 * canopyFlex * flow(p*3.6 + 4.0, uT*1.9);
+  p += 0.0036 * uShimmer * vec3(sin(uT*2.5 + s*90.0), cos(uT*3.1 + s*70.0), sin(uT*1.9 + s*50.0));
+  vec3 hv = aVec * uHair * (0.75 + 0.45*sin(uT*1.5 + s*40.0));
+  p += tip * hv;
+  vec3 q = uR * p;
+  float w = 6.2 - q.z;
+  gl_Position = vec4(q.x*uF/uAsp, (q.y + 0.05)*uF, (-q.z*0.15 - uBias)*w, w);
+  gl_PointSize = uPs * 5.8 / w;
+  float glint = 1.0 + 0.14 * uShimmer * sin(uT*3.2 + s*120.0);
+  vC = vec4(min(vec3(1.0), aCol * glint), uAlpha * (1.0 - 0.45*tip));
+}`;
+const FS = `precision mediump float; varying vec4 vC; void main(){ gl_FragColor = vC; }`;
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog); gl.useProgram(prog);
+const loc = {}; for (const n of ['aPos', 'aCol', 'aVec', 'aSF']) loc[n] = gl.getAttribLocation(prog, n);
+const U = {}; for (const n of ['uR', 'uT', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair', 'uShimmer']) U[n] = gl.getUniformLocation(prog, n);
+
+function buf(arr) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return { b, n: arr.length / 11 }; }
+const B = { pts: buf(PTS), hair: buf(HAIR), conn: buf(CONN) };
+function bind(o) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, o.b); const S = 44;
+  gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, S, 0);
+  gl.enableVertexAttribArray(loc.aCol); gl.vertexAttribPointer(loc.aCol, 3, gl.FLOAT, false, S, 12);
+  gl.enableVertexAttribArray(loc.aVec); gl.vertexAttribPointer(loc.aVec, 3, gl.FLOAT, false, S, 24);
+  gl.enableVertexAttribArray(loc.aSF); gl.vertexAttribPointer(loc.aSF, 2, gl.FLOAT, false, S, 36);
+}
+
+const cfg = { shimmer: 1.0, sway: 1.0, bgMode: 'sakura', glow: 0.38 };
+const panel = document.getElementById('panel');
+document.getElementById('ui-toggle').addEventListener('click', () => panel.classList.toggle('hidden'));
+const sShimmer = document.getElementById('s-shimmer'), vShimmer = document.getElementById('v-shimmer');
+const sSway = document.getElementById('s-sway'), vSway = document.getElementById('v-sway');
+const sGlow = document.getElementById('s-glow'), vGlow = document.getElementById('v-glow');
+const presetBtns = document.querySelectorAll('.preset');
+
+function updateBackground() {
+  if (cfg.bgMode === 'black' || cfg.glow <= 0.001) { document.body.style.background = '#000'; return; }
+  const a1 = (cfg.glow * 0.34).toFixed(3), a2 = (cfg.glow * 0.14).toFixed(3);
+  if (cfg.bgMode === 'sakura') {
+    document.body.style.background = `radial-gradient(circle at 50% 38%, rgba(252,162,200,${a1}) 0%, rgba(92,36,64,${a2}) 48%, #000 86%)`;
+  } else {
+    document.body.style.background = `radial-gradient(circle at 50% 38%, rgba(218,230,255,${a1}) 0%, rgba(72,88,124,${a2}) 48%, #000 86%)`;
+  }
+}
+updateBackground();
+sShimmer.addEventListener('input', () => { cfg.shimmer = parseFloat(sShimmer.value); vShimmer.textContent = cfg.shimmer.toFixed(2).replace(/\.00$/, '.0') + 'x'; });
+sSway.addEventListener('input', () => { cfg.sway = parseFloat(sSway.value); vSway.textContent = cfg.sway.toFixed(2).replace(/\.00$/, '.0') + 'x'; });
+sGlow.addEventListener('input', () => { cfg.glow = parseInt(sGlow.value, 10) / 100; vGlow.textContent = sGlow.value + '%'; updateBackground(); });
+presetBtns.forEach(btn => btn.addEventListener('click', () => {
+  presetBtns.forEach(b => b.classList.remove('active')); btn.classList.add('active');
+  cfg.bgMode = btn.dataset.bg; updateBackground();
+}));
+
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR;
+  gl.viewport(0, 0, cv.width, cv.height);
+}
+addEventListener('resize', resize); resize();
+
+const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+addEventListener('pointermove', e => {
+  if (e.target.closest('#panel') || e.target.closest('#ui-toggle') || e.target.closest('#nav')) return;
+  mouse.tx = e.clientX / W * 2 - 1; mouse.ty = e.clientY / H * 2 - 1;
+});
+let paused = false, t = 0, last = performance.now();
+addEventListener('keydown', e => { if (e.key === ' ') { paused = !paused; e.preventDefault(); } });
+
+function frameLoop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!paused) t += dt * cfg.sway;
+  mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
+  const ay = Math.sin(t * 0.21) * 0.10 + mouse.x * 0.30, ax = Math.sin(t * 0.16 + 1) * 0.04 + mouse.y * 0.16;
+  const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
+  const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
+  const asp = cv.width / cv.height;
+  gl.depthMask(true);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  gl.uniformMatrix3fv(U.uR, false, R);
+  gl.uniform1f(U.uT, t); gl.uniform1f(U.uAsp, asp);
+  gl.uniform1f(U.uF, Math.min(6 / 2.1, 6 * asp / 1.95));
+  gl.uniform1f(U.uPs, Math.max(1.6, Math.min(cv.height, cv.width * 1.2) / 900 * 2.35));
+  gl.uniform1f(U.uHair, 1.0 + 0.45 * Math.sin(t * 0.55));
+  gl.uniform1f(U.uShimmer, cfg.shimmer);
+
+  gl.disable(gl.BLEND); gl.depthMask(true);
+  gl.uniform1f(U.uAlpha, 1); gl.uniform1f(U.uBias, 0);
+  bind(B.pts); gl.drawArrays(gl.POINTS, 0, B.pts.n);
+
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  gl.uniform1f(U.uAlpha, 0.16);
+  bind(B.conn); gl.drawArrays(gl.LINES, 0, B.conn.n);
+  gl.uniform1f(U.uAlpha, 0.68); gl.uniform1f(U.uBias, 0.004);
+  bind(B.hair); gl.drawArrays(gl.LINES, 0, B.hair.n);
+  requestAnimationFrame(frameLoop);
+}
+requestAnimationFrame(frameLoop);
+</script>
+</body>
+</html>
