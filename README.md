@@ -14,7 +14,7 @@ Each flower lives in its own self-contained HTML file with a built-in top-left n
 | - | ------ | ---- | ---------- |
 | 1 | **Lily** | `lily.html` | 6-petal crimson-and-pink spotted lilies, protruding stamens, ribbed bud, and a drooping wilted bloom |
 | 2 | **Violets** | `violet.html` | Botanical 5-petal asymmetrical *Viola* blooms with golden-white eyes, dark nectar-guide whiskers, and heart-shaped leaves |
-| 3 | **Peony** | `peony.html` | Lush 7-whorl ruffled blush-pink double peony with raspberry-rose depths, milky-white scalloped rims, and a globe bud |
+| 3 | **Bleeding Heart** | `bleeding-heart.html` | Arching rose-tinted stems lined with puffy 3D heart-shaped blooms, protruding white-and-crimson teardrops, and fern-like foliage |
 | 4 | **Blue Himalayan Poppy** | `poppy.html` | Meadow stand of crinkled sky-blue *Meconopsis* saucer petals, golden-orange stamen crowns, and amber-bristled stems and buds |
 | 5 | **Japanese Cherry Blossom** | `cherry-blossom.html` | Weeping *Shidarezakura* tree with cascading curtains of 5-petal V-notched sakura blossoms, drifting petals, and a petal-strewn hill |
 | 6 | **Lotus** | `lotus.html` | Sacred pink lotus with tiered boat-shaped veined petals, pitted chartreuse seed receptacle, golden stamens, and wavy umbrella leaves |
@@ -53,9 +53,10 @@ Inside the **Settings** panel, you can tune each scene in real time:
 
 ```text
 .
+├── index.html
 ├── lily.html
 ├── violet.html
-├── peony.html
+├── bleeding-heart.html
 ├── poppy.html
 ├── cherry-blossom.html
 ├── lotus.html

@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3. Bleeding Heart — Point-Lines</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#fceaf1}
+  body{transition:background 0.25s ease}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #nav{
+    position:fixed;top:14px;left:14px;z-index:20;display:flex;flex-wrap:wrap;gap:5px;
+    max-width:calc(100vw - 130px);
+  }
+  #nav a{
+    text-decoration:none;font-size:11px;letter-spacing:0.02em;
+    padding:5px 10px;border-radius:999px;
+    background:rgba(22,11,16,0.72);color:#e6cbd5;
+    border:1px solid rgba(250,120,168,0.22);
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    transition:background 0.2s,border-color 0.2s,color 0.2s;
+  }
+  #nav a:hover{background:rgba(54,18,34,0.85);border-color:rgba(250,120,168,0.52);color:#fff}
+  #nav a.active{background:rgba(228,58,120,0.36);border-color:#ff85b2;color:#fff}
+  #ui-toggle{
+    position:fixed;top:14px;right:14px;z-index:20;
+    background:rgba(24,12,18,0.72);color:#fceaf1;
+    border:1px solid rgba(250,120,168,0.28);border-radius:999px;
+    padding:6px 12px;font-size:12px;letter-spacing:0.03em;cursor:pointer;
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    transition:background 0.2s,border-color 0.2s;
+  }
+  #ui-toggle:hover{background:rgba(48,20,32,0.85);border-color:rgba(250,120,168,0.55)}
+  #panel{
+    position:fixed;top:52px;right:14px;z-index:20;width:236px;
+    background:rgba(20,10,15,0.80);
+    border:1px solid rgba(250,120,168,0.24);border-radius:12px;
+    padding:14px 14px 12px;box-sizing:border-box;
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    box-shadow:0 10px 30px rgba(0,0,0,0.45);
+    transition:opacity 0.2s,transform 0.2s;
+  }
+  #panel.hidden{opacity:0;pointer-events:none;transform:translateY(-6px)}
+  .row{margin-bottom:12px}
+  .row:last-child{margin-bottom:0}
+  .lbl{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:0.04em;text-transform:uppercase;color:#e8bfd0;margin-bottom:5px}
+  .val{font-variant-numeric:tabular-nums;color:#fff2f7}
+  input[type=range]{width:100%;margin:0;accent-color:#ee5890;cursor:pointer;height:4px}
+  .presets{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .preset{
+    background:rgba(255,255,255,0.06);color:#ebd0db;
+    border:1px solid rgba(250,120,168,0.2);border-radius:7px;
+    padding:5px 4px;font-size:11px;cursor:pointer;
+    transition:background 0.15s,border-color 0.15s,color 0.15s;
+  }
+  .preset:hover{background:rgba(238,88,144,0.18)}
+  .preset.active{background:rgba(238,88,144,0.34);border-color:#ff8cb8;color:#fff}
+  .hint{font-size:10px;color:#b5909f;text-align:center;margin-top:8px;letter-spacing:0.02em}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<nav id="nav">
+  <a href="lily.html">1. Lily</a>
+  <a href="violet.html">2. Violets</a>
+  <a class="active" href="bleeding-heart.html">3. Bleeding Heart</a>
+  <a href="poppy.html">4. Himalayan Poppy</a>
+  <a href="cherry-blossom.html">5. Cherry Blossom</a>
+  <a href="lotus.html">6. Lotus</a>
+  <a href="wisteria.html">7. Wisteria</a>
+</nav>
+<button id="ui-toggle" type="button">Settings</button>
+<div id="panel" class="hidden">
+  <div class="row">
+    <div class="lbl"><span>Shimmer</span><span class="val" id="v-shimmer">1.0x</span></div>
+    <input id="s-shimmer" type="range" min="0" max="3" step="0.05" value="1">
+  </div>
+  <div class="row">
+    <div class="lbl"><span>Sway Speed</span><span class="val" id="v-sway">1.0x</span></div>
+    <input id="s-sway" type="range" min="0" max="3" step="0.05" value="1">
+  </div>
+  <div class="row">
+    <div class="lbl"><span>Background Light</span></div>
+    <div class="presets">
+      <button class="preset" data-bg="black" type="button">Black</button>
+      <button class="preset active" data-bg="rose" type="button">Rose</button>
+      <button class="preset" data-bg="cool" type="button">Cool White</button>
+    </div>
+  </div>
+  <div class="row">
+    <div class="lbl"><span>Light Intensity</span><span class="val" id="v-glow">30%</span></div>
+    <input id="s-glow" type="range" min="0" max="100" step="1" value="30">
+  </div>
+  <div class="hint">Move mouse / touch to rotate &middot; Space to pause</div>
+</div>
+<script>
+
+const TAU = Math.PI * 2;
+const cv = document.getElementById('gl');
+const gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true });
+
+let _s = 20260521;
+function rand() { _s = (_s * 1664525 + 1013904223) >>> 0; return _s / 4294967296; }
+const rnd = (a, b) => a + rand() * (b - a);
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const LIGHT = norm([-0.28, 0.58, 0.76]);
+
+const PTS = [], HAIR = [], CONN = [];
+const surfSamples = [];
+function put(arr, p, c, v, seed, flag) { arr.push(p[0], p[1], p[2], c[0], c[1], c[2], v[0], v[1], v[2], seed, flag); }
+
+function frame(center, axis) {
+  const Z = norm(axis);
+  let X = cross([0, 1, 0], Z); if (Math.hypot(...X) < 1e-3) X = [1, 0, 0]; X = norm(X);
+  const Y = cross(Z, X);
+  return {
+    pt: p => [center[0] + X[0] * p[0] + Y[0] * p[1] + Z[0] * p[2], center[1] + X[1] * p[0] + Y[1] * p[1] + Z[1] * p[2], center[2] + X[2] * p[0] + Y[2] * p[1] + Z[2] * p[2]],
+    dir: p => [X[0] * p[0] + Y[0] * p[1] + Z[0] * p[2], X[1] * p[0] + Y[1] * p[1] + Z[1] * p[2], X[2] * p[0] + Y[2] * p[1] + Z[2] * p[2]],
+  };
+}
+
+const C = {
+  heartDeep:   [0.64, 0.08, 0.28],
+  heartRose:   [0.93, 0.28, 0.55],
+  heartBlush:  [0.99, 0.58, 0.76],
+  heartRim:    [1.00, 0.84, 0.91],
+  dropWhite:   [0.99, 0.98, 1.00],
+  dropCrimson: [0.74, 0.11, 0.34],
+  stemRose:    [0.52, 0.22, 0.26],
+  stemGreen:   [0.24, 0.44, 0.18],
+  leafD:       [0.07, 0.22, 0.09],
+  leafL:       [0.24, 0.48, 0.18],
+};
+
+// Procedural 3D puffy Bleeding Heart (Lamprocapnos spectabilis) bloom hanging from topPos
+function addBleedingHeart(attachPos, size, yaw, nPts, isBud) {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const rotY = p => [p[0] * cy + p[2] * sy, p[1], -p[0] * sy + p[2] * cy];
+
+  // Slender curving reddish-mauve pedicel connecting arching stem to the top heart cleft
+  const pedLen = size * (isBud ? 0.55 : 0.72);
+  const pedEnd = [attachPos[0], attachPos[1] - pedLen, attachPos[2]];
+  for (let i = 0; i < 140; i++) {
+    const t = rand(), th = rnd(0, TAU), rad = 0.018 * size;
+    const bend = 0.08 * size * Math.sin(t * Math.PI);
+    const p = [attachPos[0] + bend * cy + Math.cos(th) * rad, attachPos[1] - pedLen * t, attachPos[2] - bend * sy + Math.sin(th) * rad];
+    const col = mix3(C.stemRose, C.heartDeep, t * 0.65);
+    put(PTS, p, col.map(v => v * rnd(0.75, 1.1)), [0, 0, 0], rand(), 0);
+  }
+
+  // Heart center sits slightly below pedEnd so pedicel enters the top cleft cleanly
+  const hc = [pedEnd[0], pedEnd[1] - 0.16 * size, pedEnd[2]];
+
+  // 1. Puffy 3D Heart-Shaped Outer Petals (two plump symmetric pouches)
+  const heartPts = isBud ? (nPts * 0.55 | 0) : nPts;
+  for (let i = 0; i < heartPts; i++) {
+    const t = rnd(0.02, Math.PI - 0.02);
+    const side = rand() < 0.5 ? -1 : 1;
+    // Parametric botanical heart contour
+    const bx = 0.80 * Math.pow(Math.sin(t), 2.1) * (0.68 + 0.32 * Math.sin(t));
+    const by = 0.58 * Math.cos(t) - 0.25 * Math.cos(2 * t) - 0.10 * Math.cos(3 * t) - 0.03 * Math.cos(4 * t);
+    // Fill interior radially toward the lobe center (cx, cy) so points cover the full puffy surface
+    const rFill = Math.pow(rand(), 0.52);
+    const x = side * bx * (isBud ? 0.62 : 1.0) * (0.12 + 0.88 * rFill);
+    const y = (by * rFill + 0.05 * (1 - rFill)) * (isBud ? 0.85 : 1.0);
+    // Puffy 3D thickness with a subtle central vertical seam cleft at x = 0
+    const seam = 1.0 - 0.42 * Math.exp(-(x * x) / 0.018);
+    const zAmp = 0.34 * Math.sqrt(Math.max(0.02, 1 - rFill * rFill * 0.92)) * seam * (isBud ? 0.72 : 1.0);
+    const zSign = rand() < 0.5 ? 1 : -1;
+    const z = zSign * zAmp;
+
+    const lp = rotY([x * size, y * size, z * size]);
+    const W = [hc[0] + lp[0], hc[1] + lp[1], hc[2] + lp[2]];
+
+    // Approximate outward normal on the puffy heart
+    let n = norm(rotY([x * 0.75, y * 0.55, z * 1.9]));
+    if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
+
+    // Rose-pink cheeks, luminous blush highlights, deep crimson central seam & striations
+    const striation = 0.5 + 0.5 * Math.sin(t * 18 + rFill * 4);
+    let c = mix3(C.heartRose, C.heartBlush, smooth(0.15, 0.85, Math.abs(z) / 0.32) * 0.75);
+    c = mix3(c, C.heartDeep, (1 - seam) * 0.72 + striation * 0.12);
+    c = mix3(c, C.heartRim, smooth(0.85, 1.0, rFill) * 0.35);
+
+    const diff = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+    let sh = (0.38 + 0.78 * diff) * (0.85 + 0.28 * rand());
+    if (rand() < 0.04) sh *= 1.4;
+    put(PTS, W, c.map(v => Math.min(1, v * sh)), [0, 0, 0], rand(), 0);
+    if (i % 16 === 0) surfSamples.push(W);
+  }
+
+  // Luminous edge hairs outlining the heart silhouette
+  const nHair = isBud ? 45 : 140;
+  for (let i = 0; i < nHair; i++) {
+    const t = rnd(0.08, Math.PI - 0.08), side = rand() < 0.5 ? -1 : 1;
+    const bx = 0.80 * Math.pow(Math.sin(t), 2.1) * (0.68 + 0.32 * Math.sin(t));
+    const by = 0.58 * Math.cos(t) - 0.25 * Math.cos(2 * t) - 0.10 * Math.cos(3 * t) - 0.03 * Math.cos(4 * t);
+    const lp = rotY([side * bx * size * (isBud ? 0.62 : 1.0), by * size, rnd(-0.04, 0.04) * size]);
+    const W = [hc[0] + lp[0], hc[1] + lp[1], hc[2] + lp[2]];
+    const d = norm(rotY([side * bx + rnd(-.2, .2), by + rnd(-.2, .2), rnd(-.3, .3)])).map(v => v * size * rnd(0.04, 0.11));
+    const seed = rand();
+    put(HAIR, W, C.heartBlush, d, seed, 0);
+    put(HAIR, W, [1.0, 0.94, 0.97], d, seed, 1);
+  }
+
+  if (isBud) return;
+
+  // 2. Protruding Translucent White & Crimson Teardrop ("Bleeding" Inner Petal)
+  const dropTopY = -0.74 * size, dropLen = 0.72 * size;
+  const dropPts = (nPts * 0.34 | 0);
+  for (let i = 0; i < dropPts; i++) {
+    const s = rand(), th = rnd(0, TAU);
+    // Teardrop bulge wider toward the lower third, tapering cleanly to a pointed drop tip
+    const rad = 0.19 * size * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.72)), 0.78) * (0.65 + 0.55 * smooth(0.25, 0.75, s));
+    const x = Math.cos(th) * rad * 0.88;
+    const z = Math.sin(th) * rad * 1.15;
+    const y = dropTopY - s * dropLen;
+    const lp = rotY([x, y, z]);
+    const W = [hc[0] + lp[0], hc[1] + lp[1], hc[2] + lp[2]];
+
+    // Signature pearl-white central ridge & tip flanked by rich crimson-rose inner cheeks
+    const whiteRidge = smooth(0.52, 0.92, Math.abs(Math.sin(th))) + smooth(0.82, 1.0, s) * 0.7;
+    const c = mix3(C.dropCrimson, C.dropWhite, clamp(whiteRidge, 0, 1));
+    const sh = rnd(0.80, 1.18);
+    put(PTS, W, c.map(v => Math.min(1, v * sh)), [0, 0, 0], rand(), 0);
+  }
+
+  // 3. Delicate outward-flared lower petal spurs right where the teardrop emerges
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 160; i++) {
+      const u = rand(), v = rnd(-1, 1);
+      const sx = side * (0.06 + 0.24 * u * u) * size;
+      const sy = (-0.72 - 0.14 * u + 0.08 * u * u) * size + v * 0.035 * size * (1 - u * 0.6);
+      const sz = v * 0.04 * size;
+      const lp = rotY([sx, sy, sz]);
+      const W = [hc[0] + lp[0], hc[1] + lp[1], hc[2] + lp[2]];
+      const c = mix3(C.heartRose, C.dropWhite, smooth(0.35, 0.95, u));
+      put(PTS, W, c.map(q => Math.min(1, q * rnd(0.8, 1.16))), [0, 0, 0], rand(), 0);
+    }
+  }
+}
+
+// Graceful arching Bleeding Heart raceme stem carrying a graduated row of hanging hearts
+function addArchingRaceme(p0, p1, p2, heartsSpec) {
+  const at = t => {
+    const m = 1 - t;
+    return [0, 1, 2].map(q => m * m * p0[q] + 2 * m * t * p1[q] + t * t * p2[q]);
+  };
+  for (let i = 0; i < 3200; i++) {
+    const t = rand(), th = rnd(0, TAU), rad = 0.022 * (1 - 0.55 * t);
+    const c = at(t);
+    const p = [c[0] + Math.cos(th) * rad, c[1] + Math.sin(th) * rad, c[2] + Math.cos(th + 1.2) * rad];
+    const col = mix3(C.stemGreen, C.stemRose, smooth(0.25, 0.85, t));
+    put(PTS, p, col.map(v => v * rnd(0.75, 1.15)), [0, 0, 0], rand(), 0);
+    if (i % 45 === 0) surfSamples.push(p);
+  }
+  for (const h of heartsSpec) {
+    const pos = at(h.t);
+    addBleedingHeart(pos, h.size, h.yaw, h.pts, !!h.bud);
+  }
+}
+
+// Deeply cut fern-like compound Bleeding Heart foliage
+function addFernLeaf(origin, axis, az, L) {
+  const fr = frame(origin, axis);
+  const lobes = [
+    { dAz:  0.00, lMul: 1.00, wMul: 0.24 },
+    { dAz: -0.52, lMul: 0.82, wMul: 0.20 },
+    { dAz:  0.52, lMul: 0.82, wMul: 0.20 },
+    { dAz: -1.02, lMul: 0.58, wMul: 0.17 },
+    { dAz:  1.02, lMul: 0.58, wMul: 0.17 },
+  ];
+  for (const lb of lobes) {
+    const ca = Math.cos(az + lb.dAz), sa = Math.sin(az + lb.dAz);
+    const ll = L * lb.lMul, lw = L * lb.wMul;
+    for (let i = 0; i < 1550; i++) {
+      const u = Math.pow(rand(), 0.78), v = rnd(-1, 1), av = Math.abs(v);
+      const serrate = 1 + 0.22 * Math.sin(u * 14);
+      const w = lw * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.65)), 0.75) * serrate;
+      const r = (0.04 + u) * ll;
+      const z = -0.22 * ll * u * u - 0.14 * w * v * v;
+      const P = [ca * r - sa * v * w, sa * r + ca * v * w, z];
+      const W = fr.pt(P);
+      let c = mix3(C.leafD, C.leafL, 0.22 + 0.62 * u * rnd(0.75, 1.1));
+      if (av < 0.06) c = mix3(c, [0.36, 0.60, 0.26], 0.5);
+      put(PTS, W, c.map(q => Math.min(1, q * rnd(0.82, 1.14))), [0, 0, 0], rand(), 0);
+      if (i % 35 === 0) surfSamples.push(W);
+    }
+  }
+}
+
+function buildScene() {
+  const root = [0.0, -2.25, -0.22];
+
+  // 1. Hero central-right arching spray (large crisp Bleeding Hearts)
+  addArchingRaceme(
+    root, [-0.15, 1.25, 0.18], [1.45, 0.35, 0.28],
+    [
+      { t: 0.42, size: 0.30, yaw:  0.18, pts: 6200 },
+      { t: 0.55, size: 0.32, yaw: -0.10, pts: 6600 },
+      { t: 0.68, size: 0.29, yaw:  0.12, pts: 6000 },
+      { t: 0.80, size: 0.25, yaw: -0.16, pts: 5200 },
+      { t: 0.90, size: 0.20, yaw:  0.08, pts: 3800, bud: true },
+      { t: 0.97, size: 0.15, yaw: -0.05, pts: 2600, bud: true },
+    ]
+  );
+
+  // 2. Hero left-arching spray
+  addArchingRaceme(
+    root, [0.10, 1.48, 0.08], [-1.52, 0.42, 0.22],
+    [
+      { t: 0.44, size: 0.30, yaw: -0.20, pts: 6200 },
+      { t: 0.57, size: 0.31, yaw:  0.14, pts: 6400 },
+      { t: 0.70, size: 0.28, yaw: -0.12, pts: 5800 },
+      { t: 0.82, size: 0.23, yaw:  0.18, pts: 4800 },
+      { t: 0.92, size: 0.18, yaw: -0.10, pts: 3400, bud: true },
+    ]
+  );
+
+  // 3. Upper graceful crown arch
+  addArchingRaceme(
+    root, [-0.35, 1.72, -0.18], [0.82, 1.18, -0.10],
+    [
+      { t: 0.50, size: 0.26, yaw:  0.24, pts: 4800 },
+      { t: 0.65, size: 0.25, yaw: -0.18, pts: 4600 },
+      { t: 0.80, size: 0.21, yaw:  0.10, pts: 3800 },
+      { t: 0.93, size: 0.16, yaw: -0.12, pts: 2600, bud: true },
+    ]
+  );
+
+  // 4. Lower foreground dipping spray
+  addArchingRaceme(
+    root, [0.22, 0.55, 0.24], [-1.05, -0.35, 0.40],
+    [
+      { t: 0.48, size: 0.28, yaw:  0.15, pts: 5600 },
+      { t: 0.66, size: 0.27, yaw: -0.14, pts: 5400 },
+      { t: 0.82, size: 0.22, yaw:  0.20, pts: 4200 },
+      { t: 0.94, size: 0.16, yaw: -0.08, pts: 2600, bud: true },
+    ]
+  );
+
+  // Fern-like basal Bleeding Heart foliage
+  addFernLeaf([-0.18, -1.15, -0.18], [-0.45, 0.55, 0.70], 2.5, 0.88);
+  addFernLeaf([ 0.22, -1.18, -0.16], [ 0.48, 0.52, 0.70], 0.5, 0.90);
+  addFernLeaf([-0.46, -1.35, -0.05], [-0.65, 0.35, 0.67], 3.1, 0.84);
+  addFernLeaf([ 0.48, -1.32, -0.08], [ 0.68, 0.32, 0.66], -0.2, 0.86);
+  addFernLeaf([ 0.02, -1.42,  0.05], [ 0.05, 0.25, 0.96], -1.5, 0.80);
+
+  // Subtle rose-tinted connecting lines
+  const bins = new Map(), bh = 0.024;
+  surfSamples.forEach((p, i) => { const k = Math.floor(p[1] / bh); if (!bins.has(k)) bins.set(k, []); bins.get(k).push(i); });
+  let made = 0, guard = 0;
+  while (made < 4800 && guard++ < 170000) {
+    const a = surfSamples[rand() * surfSamples.length | 0];
+    const row = bins.get(Math.floor(a[1] / bh) + (rand() * 3 | 0) - 1); if (!row) continue;
+    const b = surfSamples[row[rand() * row.length | 0]], dx = Math.abs(a[0] - b[0]);
+    if (dx < 0.22 || dx > 1.30) continue;
+    const z = Math.min(a[2], b[2]) - rnd(0.20, 0.48), g = rnd(0.28, 0.84);
+    const col = [g, g * 0.84, g * 0.90];
+    put(CONN, [a[0], a[1], z], col, [0, 0, 0], rand(), 0);
+    put(CONN, [b[0], b[1], z], col, [0, 0, 0], rand(), 0);
+    made++;
+  }
+}
+buildScene();
+
+const VS = `
+attribute vec3 aPos, aCol, aVec; attribute vec2 aSF;
+uniform mat3 uR; uniform float uT, uF, uAsp, uPs, uAlpha, uBias, uHair, uShimmer;
+varying vec4 vC;
+vec3 flow(vec3 p, float t){
+  return vec3(
+    sin(p.y*1.9 + t*0.56) + 0.6*sin(p.z*3.0 + p.x*1.3 + t*0.38),
+    sin(p.x*2.1 + t*0.46 + 1.7) + 0.5*sin(p.z*2.6 - t*0.40 + p.y*0.9),
+    sin(p.x*2.7 + p.y*1.1 + t*0.42) + 0.6*sin(p.y*2.4 - t*0.50));
+}
+void main(){
+  float s = aSF.x, tip = aSF.y;
+  vec3 p = aPos;
+  p += 0.044 * flow(p, uT);
+  p += 0.011 * flow(p*3.6 + 4.0, uT*1.85);
+  p += 0.0036 * uShimmer * vec3(sin(uT*2.5 + s*90.0), cos(uT*3.1 + s*70.0), sin(uT*1.9 + s*50.0));
+  vec3 hv = aVec * uHair * (0.72 + 0.48*sin(uT*1.4 + s*40.0));
+  hv += length(aVec) * 0.35 * vec3(sin(uT*2.1 + s*61.0), cos(uT*1.7 + s*47.0), sin(uT*1.3 + s*29.0));
+  p += tip * hv;
+  vec3 q = uR * p;
+  float w = 6.1 - q.z;
+  gl_Position = vec4(q.x*uF/uAsp, (q.y + 0.14)*uF, (-q.z*0.15 - uBias)*w, w);
+  gl_PointSize = uPs * 6.0 / w;
+  float glint = 1.0 + 0.13 * uShimmer * sin(uT*3.1 + s*120.0);
+  vC = vec4(min(vec3(1.0), aCol * glint), uAlpha * (1.0 - 0.45*tip));
+}`;
+const FS = `precision mediump float; varying vec4 vC; void main(){ gl_FragColor = vC; }`;
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog); gl.useProgram(prog);
+const loc = {}; for (const n of ['aPos', 'aCol', 'aVec', 'aSF']) loc[n] = gl.getAttribLocation(prog, n);
+const U = {}; for (const n of ['uR', 'uT', 'uF', 'uAsp', 'uPs', 'uAlpha', 'uBias', 'uHair', 'uShimmer']) U[n] = gl.getUniformLocation(prog, n);
+
+function buf(arr) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return { b, n: arr.length / 11 }; }
+const B = { pts: buf(PTS), hair: buf(HAIR), conn: buf(CONN) };
+function bind(o) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, o.b); const S = 44;
+  gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, S, 0);
+  gl.enableVertexAttribArray(loc.aCol); gl.vertexAttribPointer(loc.aCol, 3, gl.FLOAT, false, S, 12);
+  gl.enableVertexAttribArray(loc.aVec); gl.vertexAttribPointer(loc.aVec, 3, gl.FLOAT, false, S, 24);
+  gl.enableVertexAttribArray(loc.aSF); gl.vertexAttribPointer(loc.aSF, 2, gl.FLOAT, false, S, 36);
+}
+
+const cfg = { shimmer: 1.0, sway: 1.0, bgMode: 'rose', glow: 0.30 };
+const panel = document.getElementById('panel');
+document.getElementById('ui-toggle').addEventListener('click', () => panel.classList.toggle('hidden'));
+const sShimmer = document.getElementById('s-shimmer'), vShimmer = document.getElementById('v-shimmer');
+const sSway = document.getElementById('s-sway'), vSway = document.getElementById('v-sway');
+const sGlow = document.getElementById('s-glow'), vGlow = document.getElementById('v-glow');
+const presetBtns = document.querySelectorAll('.preset');
+
+function updateBackground() {
+  if (cfg.bgMode === 'black' || cfg.glow <= 0.001) { document.body.style.background = '#000'; return; }
+  const a1 = (cfg.glow * 0.34).toFixed(3), a2 = (cfg.glow * 0.14).toFixed(3);
+  if (cfg.bgMode === 'rose') {
+    document.body.style.background = `radial-gradient(circle at 50% 42%, rgba(236,88,144,${a1}) 0%, rgba(92,22,48,${a2}) 46%, #000 84%)`;
+  } else {
+    document.body.style.background = `radial-gradient(circle at 50% 42%, rgba(212,226,255,${a1}) 0%, rgba(72,88,124,${a2}) 46%, #000 84%)`;
+  }
+}
+updateBackground();
+sShimmer.addEventListener('input', () => { cfg.shimmer = parseFloat(sShimmer.value); vShimmer.textContent = cfg.shimmer.toFixed(2).replace(/\.00$/, '.0') + 'x'; });
+sSway.addEventListener('input', () => { cfg.sway = parseFloat(sSway.value); vSway.textContent = cfg.sway.toFixed(2).replace(/\.00$/, '.0') + 'x'; });
+sGlow.addEventListener('input', () => { cfg.glow = parseInt(sGlow.value, 10) / 100; vGlow.textContent = sGlow.value + '%'; updateBackground(); });
+presetBtns.forEach(btn => btn.addEventListener('click', () => {
+  presetBtns.forEach(b => b.classList.remove('active')); btn.classList.add('active');
+  cfg.bgMode = btn.dataset.bg; updateBackground();
+}));
+
+let W, H, DPR;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR;
+  gl.viewport(0, 0, cv.width, cv.height);
+}
+addEventListener('resize', resize); resize();
+
+const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+addEventListener('pointermove', e => {
+  if (e.target.closest('#panel') || e.target.closest('#ui-toggle') || e.target.closest('#nav')) return;
+  mouse.tx = e.clientX / W * 2 - 1; mouse.ty = e.clientY / H * 2 - 1;
+});
+let paused = false, t = 0, last = performance.now();
+addEventListener('keydown', e => { if (e.key === ' ') { paused = !paused; e.preventDefault(); } });
+
+function frameLoop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!paused) t += dt * cfg.sway;
+  mouse.x += (mouse.tx - mouse.x) * 0.05; mouse.y += (mouse.ty - mouse.y) * 0.05;
+  const ay = Math.sin(t * 0.22) * 0.10 + mouse.x * 0.28, ax = Math.sin(t * 0.17 + 1) * 0.04 + mouse.y * 0.16;
+  const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
+  const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
+  const asp = cv.width / cv.height;
+  gl.depthMask(true);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  gl.uniformMatrix3fv(U.uR, false, R);
+  gl.uniform1f(U.uT, t); gl.uniform1f(U.uAsp, asp);
+  gl.uniform1f(U.uF, Math.min(6 / 2.05, 6 * asp / 1.90));
+  gl.uniform1f(U.uPs, Math.max(1.6, Math.min(cv.height, cv.width * 1.2) / 900 * 2.5));
+  gl.uniform1f(U.uHair, 1.0 + 0.45 * Math.sin(t * 0.55));
+  gl.uniform1f(U.uShimmer, cfg.shimmer);
+
+  gl.disable(gl.BLEND); gl.depthMask(true);
+  gl.uniform1f(U.uAlpha, 1); gl.uniform1f(U.uBias, 0);
+  bind(B.pts); gl.drawArrays(gl.POINTS, 0, B.pts.n);
+
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  gl.uniform1f(U.uAlpha, 0.18);
+  bind(B.conn); gl.drawArrays(gl.LINES, 0, B.conn.n);
+  gl.uniform1f(U.uAlpha, 0.68); gl.uniform1f(U.uBias, 0.004);
+  bind(B.hair); gl.drawArrays(gl.LINES, 0, B.hair.n);
+  requestAnimationFrame(frameLoop);
+}
+requestAnimationFrame(frameLoop);
+</script>
+</body>
+</html>
