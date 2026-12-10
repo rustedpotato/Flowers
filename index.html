@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flowers — Procedural WebGL Point-Lines</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:#06050a;color:#f3eefc;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  body{
+    background:
+      radial-gradient(circle at 20% 18%, rgba(168,118,255,0.16), transparent 45%),
+      radial-gradient(circle at 82% 24%, rgba(242,102,156,0.14), transparent 45%),
+      radial-gradient(circle at 50% 88%, rgba(69,168,255,0.12), transparent 50%),
+      #06050a;
+    display:flex;flex-direction:column;align-items:center;padding:48px 20px 64px;
+  }
+  header{text-align:center;max-width:680px;margin-bottom:40px}
+  h1{margin:0 0 10px;font-size:clamp(28px,5vw,44px);font-weight:650;letter-spacing:-0.02em;color:#fff}
+  p{margin:0;color:#b8aecf;font-size:15px;line-height:1.55}
+  .grid{
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));
+    gap:16px;width:100%;max-width:960px;
+  }
+  .card{
+    display:flex;flex-direction:column;justify-content:space-between;
+    text-decoration:none;color:inherit;
+    background:rgba(18,15,28,0.74);
+    border:1px solid rgba(255,255,255,0.10);
+    border-radius:16px;padding:20px 20px 18px;
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    transition:transform 0.18s ease,border-color 0.2s ease,background 0.2s ease,box-shadow 0.2s ease;
+  }
+  .card:hover{
+    transform:translateY(-3px);
+    background:rgba(28,23,44,0.88);
+    border-color:var(--accent, #b894ff);
+    box-shadow:0 12px 32px rgba(0,0,0,0.45);
+  }
+  .num{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:#a99ec4;margin-bottom:10px;
+  }
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--accent, #b894ff);box-shadow:0 0 10px var(--accent, #b894ff)}
+  .title{font-size:19px;font-weight:600;color:#fff;margin:0 0 6px}
+  .desc{font-size:13px;line-height:1.45;color:#bcb3d1;margin:0 0 16px}
+  .cta{font-size:12px;font-weight:500;color:var(--accent, #b894ff);letter-spacing:0.02em}
+  footer{margin-top:40px;font-size:12px;color:#7e7596;text-align:center}
+</style>
+</head>
+<body>
+<header>
+  <h1>Flowers</h1>
+  <p>Seven procedural WebGL point-and-line floral animations. Move your mouse or touch to rotate, press Space to pause, and open Settings in any scene to tune shimmer, sway, and ambient lighting in real time.</p>
+</header>
+<main class="grid">
+  <a class="card" href="lily.html" style="--accent:#ff7aa2">
+    <div>
+      <div class="num"><span class="dot"></span>01</div>
+      <h2 class="title">Lily</h2>
+      <p class="desc">6-petal crimson-and-pink spotted lilies, protruding stamens, ribbed bud, and a drooping wilted bloom.</p>
+    </div>
+    <span class="cta">Open scene &rarr;</span>
+  </a>
+  <a class="card" href="violet.html" style="--accent:#b894ff">
+    <div>
+      <div class="num"><span class="dot"></span>02</div>
+      <h2 class="title">Violets</h2>
+      <p class="desc">5-petal asymmetrical Viola blooms with golden-white eyes, dark nectar-guide whiskers, and heart-shaped leaves.</p>
+    </div>
+    <span class="cta">Open scene &rarr;</span>
+  </a>
+  <a class="card" href="peony.html" style="--accent:#ffa3c4">
+    <div>
+      <div class="num"><span class="dot"></span>03</div>
+      <h2 class="title">Peony</h2>
+      <p class="desc">Lush 7-whorl ruffled blush-pink double peony with raspberry-rose depths and milky-white scalloped rims.</p>
+    </div>
+    <span class="cta">Open scene &rarr;</span>
+  </a>
+  <a class="card" href="poppy.html" style="--accent:#6ec0ff">
+    <div>
+      <div class="num"><span class="dot"></span>04</div>
+      <h2 class="title">Blue Himalayan Poppy</h2>
+      <p class="desc">Crinkled sky-blue saucer petals, golden-orange stamen crowns, and amber-bristled stems and nodding buds.</p>
+    </div>
+    <span class="cta">Open scene &rarr;</span>
+  </a>
+  <a class="card" href="cherry-blossom.html" style="--accent:#ffa8cb">
+    <div>
+      <div class="num"><span class="dot"></span>05</div>
+      <h2 class="title">Japanese Cherry Blossom</h2>
+      <p class="desc">Weeping Shidarezakura tree with cascading curtains of 5-petal notched sakura blossoms and a petal-strewn hill.</p>
+    </div>
+    <span class="cta">Open scene &rarr;</span>
+  </a>
+  <a class="card" href="lotus.html" style="--accent:#ff9cbe">
+    <div>
+      <div class="num"><span class="dot"></span>06</div>
+      <h2 class="title">Lotus</h2>
+      <p class="desc">Tiered boat-shaped veined rose petals, pitted chartreuse seed receptacle, golden stamens, and wavy umbrella leaves.</p>
+    </div>
+    <span class="cta">Open scene &rarr;</span>
+  </a>
+  <a class="card" href="wisteria.html" style="--accent:#b794ff">
+    <div>
+      <div class="num"><span class="dot"></span>07</div>
+      <h2 class="title">Wisteria</h2>
+      <p class="desc">Arching pergola tunnel draped with pendulous tapering purple-lavender racemes of butterfly-shaped florets.</p>
+    </div>
+    <span class="cta">Open scene &rarr;</span>
+  </a>
+</main>
+<footer>Built with native HTML5, CSS3, JavaScript &amp; WebGL — zero dependencies.</footer>
+</body>
+</html>
